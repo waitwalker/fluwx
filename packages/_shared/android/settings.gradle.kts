@@ -1,14 +1,3 @@
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-    }
+package packages._shared.android
 
-    plugins {
-        id("com.android.library") version "8.12.1"
-        id("org.jetbrains.kotlin.android") version "2.2.20"
-    }
-}
-
-rootProject.name = "fluwx"
+rootProject.name = 'fluwx'

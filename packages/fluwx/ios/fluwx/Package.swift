@@ -4,15 +4,15 @@ import PackageDescription
 
 let package = Package(
     name: "fluwx",
-    platforms: [.iOS(.v15)],
+    platforms: [.iOS(.v13)],
     products: [
         .library(name: "fluwx", targets: ["fluwx"])
     ],
     dependencies: [
         .package(name: "FlutterFramework", path: "../FlutterFramework"),
         .package(
-            name: "WechatOpenSDK-SPM",
-            path: "WechatOpenSDK-SPM"
+            url: "https://github.com/JarvanMo/WechatOpenSDK-SPM", //
+            from: "2.0.8"
         )
     ],
     targets: [

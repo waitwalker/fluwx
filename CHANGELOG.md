@@ -1,3 +1,33 @@
+# 6.0.6
+* iOS framework=>2.0.8
+* HarmonyOS SDK=>1.0.19
+
+# 6.0.5
+* Merge #777
+
+# 6.0.4
+* Fix #773
+
+# 6.0.3
+* iOS framework=>2.0.7
+* android sdk => 6.8.40
+
+# 6.0.2
+* 修复Android Kotlin构建配置
+
+# 6.0.1
+* 修复 iOS FlutterSceneDelegate 下微信开放标签冷启动回调(#770)
+
+# 6.0.0
+* iOS支持UISceneDelegate
+* iOS迁移到Swift Package Manager，iOS端自动化配置不再生效，需要自己生成
+* fluwx_no_pay又回来了
+* Android迁移到KTS
+* Android迁移到KGP
+
+# 6.0.0-preview.10
+* 鸿蒙端加回来
+
 # 6.0.0-preview.9
 * 修复 #762(No Pay)
 

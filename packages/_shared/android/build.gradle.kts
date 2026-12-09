@@ -1,17 +1,18 @@
 import org.yaml.snakeyaml.Yaml
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 group = "com.jarvan.fluwx"
 version = "1.0-SNAPSHOT"
 
 buildscript {
-    val kotlinVersion = "2.2.20"
+    val kotlinVersion = "2.3.20"
     repositories {
         google()
         mavenCentral()
     }
 
     dependencies {
-        classpath("com.android.tools.build:gradle:8.12.1")
+        classpath("com.android.tools.build:gradle:9.0.1")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion")
         classpath("org.yaml:snakeyaml:2.6")
     }
@@ -26,12 +27,17 @@ allprojects {
 
 plugins {
     id("com.android.library")
-    id("org.jetbrains.kotlin.android")
+}
+
+val agpMajor = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.substringBefore('.').toInt()
+
+if (agpMajor < 9) {
+    apply(plugin = "org.jetbrains.kotlin.android")
 }
 
 android {
     namespace = "com.jarvan.fluwx"
-    compileSdk = 36
+    compileSdk = 34
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -52,13 +58,8 @@ android {
         consumerProguardFiles("consumer-proguard-rules.txt")
     }
 
-    lint {
-        checkReleaseBuilds = false
-        abortOnError = false
-    }
-
     dependencies {
-        api("com.tencent.mm.opensdk:wechat-sdk-android:6.8.34")
+        api("com.tencent.mm.opensdk:wechat-sdk-android:6.8.40")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
         implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
         implementation("id.zelory:compressor:3.0.1")
@@ -83,19 +84,6 @@ android {
         }
     }
 }
-
-tasks.configureEach {
-    if (name.startsWith("lintVital")) {
-        enabled = false
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
-    }
-}
-
 
 project.extensions.configure(org.jetbrains.kotlin.gradle.dsl.KotlinAndroidProjectExtension::class.java) {
     compilerOptions {
@@ -145,7 +133,7 @@ fun Project.generateFluwxConfigurations(
     File("${generateFolder.absolutePath}/FluwxConfigurations.kt").writeText(source)
 }
 
-tasks.register("generateFluwxHelperFile") {
+val generateFluwxHelperFile = tasks.register("generateFluwxHelperFile") {
     doFirst {
         val config = loadPubspec()
         @Suppress("UNCHECKED_CAST")
@@ -176,6 +164,11 @@ tasks.register("generateFluwxHelperFile") {
 
         generateFluwxConfigurations(interruptWeChatRequestByFluwx, flutterActivity, enableLogging)
     }
+}
+
+tasks.withType<KotlinCompile>().configureEach {
+    dependsOn(generateFluwxHelperFile)
+    source(layout.buildDirectory.dir("generated/src/kotlin"))
 }
 
 configure<com.android.build.gradle.LibraryExtension> {
