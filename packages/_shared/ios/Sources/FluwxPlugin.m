@@ -70,7 +70,9 @@ NSObject <FlutterPluginRegistrar> *_fluwxRegistrar;
                                         binaryMessenger:[registrar messenger]];
     FluwxPlugin *instance = [[FluwxPlugin alloc] initWithChannel:channel];
     [registrar addApplicationDelegate:instance];
-    [registrar addSceneDelegate:instance];
+    if ([registrar respondsToSelector:@selector(addSceneDelegate:)]) {
+        [registrar addSceneDelegate:instance];
+    }
     [registrar addMethodCallDelegate:instance channel:channel];
 }
 
@@ -419,8 +421,9 @@ NSObject <FlutterPluginRegistrar> *_fluwxRegistrar;
 // Available on iOS 9.0 and later
 // See https://developer.apple.com/documentation/uikit/uiapplicationdelegate/1623112-application?language=objc
 - (BOOL)handleOrCacheOpenURL:(NSURL *)url {
-    // ↓ previous solution -- according to document, this may fail if the WXApi hasn't registered yet.
-    // return [WXApi handleOpenURL:url delegate:self];
+    if (url == nil) {
+        return NO;
+    }
 
     if (_isRunning) {
         // registered -- directly handle open url request by WXApi
@@ -428,14 +431,41 @@ NSObject <FlutterPluginRegistrar> *_fluwxRegistrar;
     } else {
         // unregistered -- cache open url request and handle it once WXApi is registered
         __weak typeof(self) weakSelf = self;
+        FluwxWXReqRunnable previousRequest = _cachedOpenUrlRequest;
         _cachedOpenUrlRequest = ^() {
+            if (previousRequest != nil) {
+                previousRequest();
+            }
             __strong typeof(weakSelf) strongSelf = weakSelf;
-            [WXApi handleOpenURL:url delegate:strongSelf];
+            if (strongSelf != nil) {
+                [WXApi handleOpenURL:url delegate:strongSelf];
+            }
         };
-        // Let's hold this until the PR contributor send feedback.
-        //return [url.absoluteString contains:[self fetchWeChatAppId]];
+        return NO;
+    }
+}
 
-        // simply return YES to indicate that we can handle open url request later
+- (BOOL)handleOrCacheUniversalLink:(NSUserActivity *)userActivity {
+    if (userActivity == nil ||
+        ![userActivity.activityType isEqualToString:NSUserActivityTypeBrowsingWeb] ||
+        userActivity.webpageURL == nil) {
+        return NO;
+    }
+
+    if (_isRunning) {
+        return [WXApi handleOpenUniversalLink:userActivity delegate:self];
+    } else {
+        __weak typeof(self) weakSelf = self;
+        FluwxWXReqRunnable previousRequest = _cachedOpenUrlRequest;
+        _cachedOpenUrlRequest = ^() {
+            if (previousRequest != nil) {
+                previousRequest();
+            }
+            __strong typeof(weakSelf) strongSelf = weakSelf;
+            if (strongSelf != nil) {
+                [WXApi handleOpenUniversalLink:userActivity delegate:strongSelf];
+            }
+        };
         return NO;
     }
 }
@@ -458,21 +488,26 @@ NSObject <FlutterPluginRegistrar> *_fluwxRegistrar;
 
 - (BOOL)scene:(UIScene *)scene
     willConnectToSession:(UISceneSession *)session
-                 options:(UISceneConnectionOptions *)connectionOptions API_AVAILABLE(ios(13.0)) {
-    if (connectionOptions == nil || connectionOptions.URLContexts.count == 0) {
+                 options:(nullable UISceneConnectionOptions *)connectionOptions API_AVAILABLE(ios(13.0)) {
+    if (connectionOptions == nil) {
         return NO;
     }
-    return [self scene:scene openURLContexts:connectionOptions.URLContexts];
+    BOOL handled = NO;
+    if (connectionOptions.URLContexts.count > 0) {
+        handled = [self scene:scene openURLContexts:connectionOptions.URLContexts] || handled;
+    }
+    for (NSUserActivity *userActivity in connectionOptions.userActivities) {
+        handled = [self scene:scene continueUserActivity:userActivity] || handled;
+    }
+    return handled;
 }
 
 - (BOOL)application:(UIApplication *)application continueUserActivity:(NSUserActivity *)userActivity restorationHandler:(void (^)(NSArray *_Nonnull))restorationHandler{
-    // TODO: (if need) cache userActivity and handle it once WXApi is registered
-    return [WXApi handleOpenUniversalLink:userActivity delegate:self];
+    return [self handleOrCacheUniversalLink:userActivity];
 }
 
-- (void)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)userActivity API_AVAILABLE(ios(13.0)) {
-    // TODO: (if need) cache userActivity and handle it once WXApi is registered
-    [WXApi handleOpenUniversalLink:userActivity delegate:self];
+- (BOOL)scene:(UIScene *)scene continueUserActivity:(NSUserActivity *)userActivity API_AVAILABLE(ios(13.0)) {
+    return [self handleOrCacheUniversalLink:userActivity];
 }
 
 - (void)handleOpenUrlCall:(FlutterMethodCall *)call
@@ -1499,8 +1534,36 @@ NSObject <FlutterPluginRegistrar> *_fluwxRegistrar;
     [WXApi sendReq:req completion:completion];
 }
 
+- (UIViewController *)activeRootViewController {
+    if ([_fluwxRegistrar respondsToSelector:@selector(viewController)] &&
+        _fluwxRegistrar.viewController != nil) {
+        return _fluwxRegistrar.viewController;
+    }
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]] ||
+                scene.activationState != UISceneActivationStateForegroundActive) {
+                continue;
+            }
+            UIWindowScene *windowScene = (UIWindowScene *)scene;
+            for (UIWindow *window in windowScene.windows) {
+                if (window.isKeyWindow && window.rootViewController != nil) {
+                    return window.rootViewController;
+                }
+            }
+            if (windowScene.windows.firstObject.rootViewController != nil) {
+                return windowScene.windows.firstObject.rootViewController;
+            }
+        }
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    return UIApplication.sharedApplication.keyWindow.rootViewController;
+#pragma clang diagnostic pop
+}
+
 - (void)handleAuthByPhoneLogin:(FlutterMethodCall *)call result:(FlutterResult)result {
-    UIViewController *vc = UIApplication.sharedApplication.keyWindow.rootViewController;
+    UIViewController *vc = [self activeRootViewController];
     SendAuthReq *authReq = [[SendAuthReq alloc] init];
     authReq.scope = call.arguments[@"scope"];
     authReq.state = (call.arguments[@"state"] == (id) [NSNull null]) ? nil : call.arguments[@"state"];
